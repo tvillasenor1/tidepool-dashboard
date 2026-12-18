@@ -155,7 +155,7 @@ def _fetch_observation_pages(base_params: dict, per_page: int, max_pages: int) -
 # --------------------------------------------------------------------------
 # Observations (raw records) - used for the map view
 # --------------------------------------------------------------------------
-@st.cache_data(ttl=60 * 10, show_spinner=False)
+@st.cache_data(ttl=60 * 10, show_spinner=False, max_entries=20)
 def get_observations(
     taxon_ids: Optional[tuple] = None,
     place_id: Optional[int] = None,
@@ -193,7 +193,7 @@ def get_observations(
 # Recent observations - used by Trip Mode. Shorter cache (5 min) because the
 # whole point is "what was logged lately".
 # --------------------------------------------------------------------------
-@st.cache_data(ttl=60 * 5, show_spinner=False)
+@st.cache_data(ttl=60 * 5, show_spinner=False, max_entries=20)
 def get_recent_observations(
     taxon_ids: tuple,
     lat: float,

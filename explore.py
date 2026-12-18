@@ -7,15 +7,16 @@ time, seasonality), with Phase 0 fixes:
 - Empty results no longer crash the species and time-series charts.
 - An unresolved project slug stops the page instead of silently falling back
   to the species list.
+- The map is now the satellite map in map_view.py.
 - A half-picked date range now ends today, explicitly.
 """
 
 import pandas as pd
 import plotly.express as px
-import pydeck as pdk
 import streamlit as st
 
 import inat_api
+from map_view import render_observation_map
 from species_config import (
     ALL_SPECIES_NAMES, CURATED_PROJECTS, NAME_TO_COMMON, SAN_DIEGO_COASTAL_BBOX,
     TIDEPOOL_SITES, TIDEPOOL_SPECIES,
@@ -85,6 +86,14 @@ with st.sidebar:
     )
     quality_grade = "research" if quality.startswith("Research grade") else "research,needs_id"
 
+    map_limit = st.select_slider(
+        "Max observations on map",
+        options=[200, 600, 1000, 2000],
+        value=600,
+        help="Each 200 observations costs about 1 second of loading. Pick a single "
+             "site or a shorter date range to see everything at higher limits.",
+    )
+
 # Resolve which species names are in scope based on group selection + the
 # broad-coverage toggle
 selected_names = tuple(
@@ -130,7 +139,7 @@ try:
     with st.spinner("Fetching observations from iNaturalist..."):
         obs_data = inat_api.get_observations(
             taxon_ids=scope_taxa, project_id=selected_project_id,
-            d1=d1, d2=d2, quality_grade=quality_grade, **geo_kwargs,
+            d1=d1, d2=d2, quality_grade=quality_grade, max_pages=map_limit // 200, **geo_kwargs,
         )
         species_data = inat_api.get_species_counts(
             taxon_ids=scope_taxa, project_id=selected_project_id,
@@ -149,41 +158,16 @@ total_results = obs_data.get("total_results", 0)
 st.metric("Matching observations", f"{total_results:,}")
 
 # ---------------------------------------------------------------------
-# Map
+# Map (satellite, tap a dot for photo + details)
 # ---------------------------------------------------------------------
 st.subheader("Observation map")
-records = obs_data.get("results", [])
-map_rows = [
-    {
-        "lat": r["geojson"]["coordinates"][1],
-        "lon": r["geojson"]["coordinates"][0],
-        "species": (r.get("taxon") or {}).get("preferred_common_name") or (r.get("taxon") or {}).get("name", "Unknown"),
-        "observed_on": r.get("observed_on"),
-        "observer": (r.get("user") or {}).get("login"),
-    }
-    for r in records
-    if r.get("geojson")
-]
-map_df = pd.DataFrame(map_rows)
-
-if not map_df.empty:
-    layer = pdk.Layer(
-        "ScatterplotLayer",
-        data=map_df,
-        get_position="[lon, lat]",
-        get_radius=40,
-        get_fill_color=[0, 128, 200, 160],
-        pickable=True,
-    )
-    view_state = pdk.ViewState(latitude=map_center["lat"], longitude=map_center["lng"], zoom=map_center["zoom"])
-    st.pydeck_chart(pdk.Deck(
-        layers=[layer], initial_view_state=view_state,
-        tooltip={"text": "{species}\nObserved: {observed_on}\nBy: {observer}"},
-    ))
-    if total_results > len(map_df):
-        st.caption(f"Map shows the newest {len(map_df):,} of {total_results:,} observations.")
-else:
-    st.info("No georeferenced observations match these filters yet.")
+site_circle = None
+if site_choice != "All San Diego coastal sites":
+    site_circle = (site["lat"], site["lng"], site["radius_km"], site_choice)
+render_observation_map(
+    obs_data.get("results", []), key="explore_map",
+    total_results=total_results, search_circle=site_circle,
+)
 
 # ---------------------------------------------------------------------
 # Species distribution chart

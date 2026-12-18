@@ -14,6 +14,7 @@ import pandas as pd
 import streamlit as st
 
 import inat_api
+from map_view import render_observation_map
 from species_config import TIDEPOOL_SITES
 
 LOCAL_TZ = ZoneInfo("America/Los_Angeles")
@@ -260,11 +261,11 @@ st.dataframe(
 if len(df) > MAX_ROWS_SHOWN:
     st.caption(f"Showing the newest {MAX_ROWS_SHOWN} of {len(df):,} sightings.")
 
-if df["obscured"].any():
-    st.caption(
-        f"{int(df['obscured'].sum())} sighting(s) have obscured locations "
-        "(iNaturalist blurs exact spots for sensitive species or by observer choice)."
-    )
+st.subheader("Where they were seen")
+render_observation_map(
+    data["results"], key="trip_map", total_results=total,
+    search_circle=(site["lat"], site["lng"], radius_km, site_name), height=480,
+)
 
 st.link_button("Open this area on iNaturalist", explore_url)
 
